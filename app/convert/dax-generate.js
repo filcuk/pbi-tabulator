@@ -68,12 +68,7 @@ function generateDatatable(model, opts) {
   const headerParts = joinRows(headerRows, {
     align: opts.alignCommas && !opts.minimised,
   });
-  const headers = opts.minimised
-    ? headerParts.join(", ")
-    : joinList(headerParts, {
-        commaFirst: opts.commaFirst,
-        indent: "    ",
-      });
+  const headerArgs = opts.minimised ? [headerParts.join(", ")] : headerParts;
 
   const cellRows = model.rows.map((row) =>
     model.columns.map((col) =>
@@ -93,9 +88,13 @@ function generateDatatable(model, opts) {
           indent: "        ",
         })}\n    }`;
 
+  // Rows block is the last argument of the same list as the column
+  // definitions, so comma-first places its separator at the line start too.
   return `DATATABLE(
-    ${headers},
-    ${rowsBlock}
+    ${joinList([...headerArgs, rowsBlock], {
+      commaFirst: opts.commaFirst,
+      indent: "    ",
+    })}
 )`;
 }
 
@@ -121,21 +120,23 @@ function generateConstructor(model, opts) {
   const selectParts = joinRows(selectRows, {
     align: opts.alignCommas && !opts.minimised,
   });
-  const selectCols = opts.minimised
-    ? selectParts.join(", ")
-    : joinList(selectParts, {
-        commaFirst: opts.commaFirst,
-        indent: "    ",
-      });
+  const selectArgs = opts.minimised ? [selectParts.join(", ")] : selectParts;
 
-  return `SELECTCOLUMNS(
-    {
+  const tableBlock = `{
         ${joinList(tupleRows, {
           commaFirst: opts.commaFirst,
           indent: "        ",
         })}
-    },
-    ${selectCols}
+    }`;
+
+  // Table block and select columns share one argument list; the block is not
+  // padded so its closing brace stays on the outer indent.
+  return `SELECTCOLUMNS(
+    ${joinList([tableBlock, ...selectArgs], {
+      commaFirst: opts.commaFirst,
+      indent: "    ",
+      padFirst: false,
+    })}
 )`;
 }
 

@@ -55,18 +55,24 @@ export function joinRows(
  * Join lines with trailing commas (default) or leading commas on each new line.
  * `indent` is the whitespace before each continuation line. With comma-first,
  * that indent is unchanged and `, ` is inserted before the value; the first
- * item is padded by two spaces so values still line up.
+ * item is padded by two spaces so values still line up (`padFirst: false` skips
+ * that, e.g. when the first item is a bracketed block whose closer must stay on
+ * the outer indent).
  *
  * @param {string[]} lines
- * @param {{ commaFirst?: boolean, indent?: string }} [opts]
+ * @param {{ commaFirst?: boolean, indent?: string, padFirst?: boolean }} [opts]
  * @returns {string}
  */
-export function joinList(lines, { commaFirst = false, indent = "" } = {}) {
+export function joinList(
+  lines,
+  { commaFirst = false, indent = "", padFirst = true } = {}
+) {
   if (!Array.isArray(lines) || lines.length === 0) return "";
   if (lines.length === 1) return lines[0];
   if (!commaFirst) return lines.join(`,\n${indent}`);
   const [first, ...rest] = lines;
-  return [`  ${first}`, ...rest.map((line) => `${indent}, ${line}`)].join(
-    "\n"
-  );
+  return [
+    padFirst ? `  ${first}` : first,
+    ...rest.map((line) => `${indent}, ${line}`),
+  ].join("\n");
 }
