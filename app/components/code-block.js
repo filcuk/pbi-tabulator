@@ -46,7 +46,7 @@
  */
 
 import { setHidden } from "../utils/dom.js";
-import { copyText, readText, armPasteCapture } from "../utils/clipboard.js";
+import { copyText, pasteFromClipboard } from "../utils/clipboard.js";
 import {
   prepareButtonLabelFlash,
   setButtonLabelFlash,
@@ -411,7 +411,7 @@ export function initCodeBlock(container, options = {}) {
   let highlightToggle = null;
   /** @type {HTMLButtonElement | null} */
   let surfaceCopyBtn = null;
-  /** @type {ReturnType<typeof armPasteCapture> | null} */
+  /** @type {ReturnType<typeof pasteFromClipboard> | null} */
   let pasteCapture = null;
   let hoveredLine = -1;
   /** @type {{ pointerId: number, startLine: number, moved: boolean } | null} */
@@ -1020,37 +1020,43 @@ export function initCodeBlock(container, options = {}) {
 
     const useTooltip = Object.hasOwn(btn.dataset, "tooltip");
 
+    // Second click while a paste is pending cancels it.
     if (pasteCapture) {
       pasteCapture.cancel();
-      pasteCapture = null;
-      btn.setAttribute("aria-label", "Paste code");
-      if (useTooltip) {
-        btn.dataset.tooltip = "Paste";
-        delete btn.dataset.tooltipTone;
-      }
-      setButtonLabelFlash(btn, "Paste");
       return;
     }
 
-    let text = await readText();
-    if (text === null) {
-      btn.setAttribute("aria-label", "Press Control V to paste");
-      if (useTooltip) {
-        btn.dataset.tooltip = "Press Ctrl+V to paste";
-        btn.dataset.tooltipTone = "error";
-      }
-      setButtonLabelFlash(btn, "Ctrl+V");
-      pasteCapture = armPasteCapture({ timeoutMs: 15000 });
-      text = await pasteCapture.promise;
-      pasteCapture = null;
-      btn.setAttribute("aria-label", "Paste code");
-      if (useTooltip) {
-        btn.dataset.tooltip = "Paste";
-        delete btn.dataset.tooltipTone;
-      }
-      setButtonLabelFlash(btn, "Paste");
-      if (text === null) return;
+    // Starts the read synchronously, while the click's user activation is
+    // fresh. Paste-menu browsers also accept Ctrl+V; blocked reads prompt for it.
+    const paste = pasteFromClipboard({
+      timeoutMs: 15000,
+      onShortcutHint(reason) {
+        if (pasteCapture !== paste) return;
+        const menu = reason === "menu";
+        btn.setAttribute(
+          "aria-label",
+          menu ? "Choose Paste or press Control V" : "Press Control V to paste"
+        );
+        if (useTooltip) {
+          btn.dataset.tooltip = menu
+            ? "Click Paste or press Ctrl+V"
+            : "Press Ctrl+V to paste";
+          if (menu) delete btn.dataset.tooltipTone;
+          else btn.dataset.tooltipTone = "error";
+        }
+        setButtonLabelFlash(btn, "Ctrl+V");
+      },
+    });
+    pasteCapture = paste;
+    const text = await paste.promise;
+    if (pasteCapture === paste) pasteCapture = null;
+    btn.setAttribute("aria-label", "Paste code");
+    if (useTooltip) {
+      btn.dataset.tooltip = "Paste";
+      delete btn.dataset.tooltipTone;
     }
+    setButtonLabelFlash(btn, "Paste");
+    if (text === null) return;
 
     commitSource(normalizeSource(text));
   }

@@ -256,6 +256,26 @@
   cursor: not-allowed;
 }
 
+/*
+ * Text cells are one-row textareas that grow with explicit line breaks
+ * (no soft wrap). Block padding centres a single line in the same min-height
+ * as number inputs. `field-sizing` grows them natively; the component falls
+ * back to a scrollHeight autosize where unsupported.
+ */
+.tabular-input-cell--text {
+  display: block;
+  margin: 0;
+  padding-block: max(
+    0px,
+    calc((var(--control-height) - 0.25rem - 1.5em - 2px) / 2)
+  );
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  field-sizing: content;
+}
+
 .tabular-input-cell--number {
   text-align: right;
   font-variant-numeric: tabular-nums;

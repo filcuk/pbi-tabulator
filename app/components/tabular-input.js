@@ -37,7 +37,7 @@ import { createIcon } from "../utils/icons.js";
 import { initToggle } from "./toggle.js";
 import { initPopupMenu } from "../utils/menu.js";
 import { onDocumentClickOutside, onDocumentEscape } from "../utils/document-listeners.js";
-import { copyText, readText, armPasteCapture } from "../utils/clipboard.js";
+import { copyText, pasteFromClipboard } from "../utils/clipboard.js";
 import {
   prepareButtonLabelFlash,
   setButtonLabelFlash,
@@ -183,20 +183,87 @@ export function detectColumnType(values) {
   return "text";
 }
 
+const SUPPORTS_FIELD_SIZING =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("field-sizing", "content");
+
+/**
+ * Grow a multi-line text cell to its content where CSS `field-sizing` is
+ * unavailable (the CSS min-height still applies). No-op otherwise.
+ * @param {HTMLInputElement | HTMLTextAreaElement} cell
+ */
+function autosizeTextCell(cell) {
+  if (SUPPORTS_FIELD_SIZING || !(cell instanceof HTMLTextAreaElement)) return;
+  if (!cell.isConnected) return;
+  cell.style.height = "auto";
+  const borders = cell.offsetHeight - cell.clientHeight;
+  cell.style.height = `${cell.scrollHeight + borders}px`;
+}
+
 /**
  * Parse Excel-style TSV clipboard text into a rectangular string matrix.
+ *
+ * Follows how Excel writes TSV: a field that starts with `"` runs to the
+ * closing quote, `""` inside it is a literal quote, and tabs / line breaks
+ * inside quotes belong to the cell. A `"` later in an unquoted field is
+ * literal; text after a closing quote is kept as-is. One trailing line break
+ * (outside quotes) is ignored. CRLF / CR are normalised to LF.
  * @param {string} text
  * @returns {string[][]}
  */
 export function parseClipboardTable(text) {
-  let normalized = String(text ?? "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  if (normalized.endsWith("\n")) {
-    normalized = normalized.slice(0, -1);
-  }
-  if (!normalized) return [[""]];
+  const source = String(text ?? "").replace(/\r\n?/g, "\n");
+  if (!source) return [[""]];
 
-  const rows = normalized.split("\n").map((line) => line.split("\t"));
-  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  /** @type {string[][]} */
+  const rows = [];
+  /** @type {string[]} */
+  let row = [];
+  let field = "";
+  let fieldStart = true;
+  let inQuotes = false;
+
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (inQuotes) {
+      if (ch !== '"') {
+        field += ch;
+      } else if (source[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else {
+        inQuotes = false;
+      }
+      continue;
+    }
+    if (ch === '"' && fieldStart) {
+      inQuotes = true;
+      fieldStart = false;
+    } else if (ch === "\t") {
+      row.push(field);
+      field = "";
+      fieldStart = true;
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+      fieldStart = true;
+    } else {
+      field += ch;
+      fieldStart = false;
+    }
+  }
+
+  // Close the final row unless the text ended on a row break (trailing LF).
+  const endedOnRowBreak = fieldStart && row.length === 0 && rows.length > 0;
+  if (!endedOnRowBreak) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  const width = rows.reduce((max, next) => Math.max(max, next.length), 0);
   return rows.map((row) => {
     const next = row.slice();
     while (next.length < width) next.push("");
@@ -250,14 +317,16 @@ export function formatClipboardTable(columns, rows) {
 }
 
 /**
- * True when clipboard text looks like a multi-cell table (TSV / multi-line).
+ * True when clipboard text parses to more than one cell (see
+ * {@link parseClipboardTable}). A quoted Excel cell with line breaks or tabs
+ * is a single cell, not a table.
  * @param {string} text
  */
 export function isTabularClipboardText(text) {
   const value = String(text ?? "");
   if (!value) return false;
-  if (value.includes("\t")) return true;
-  return /[\r\n]/.test(value);
+  const matrix = parseClipboardTable(value);
+  return matrix.length > 1 || (matrix[0]?.length ?? 0) > 1;
 }
 
 /**
@@ -745,14 +814,16 @@ export function initTabularInput(
   }
 
   /**
-   * Active “press Ctrl+V” capture when Clipboard API read is unavailable.
+   * Pending footer paste (clipboard read and / or “press Ctrl+V” capture).
    * @type {{
    *   button: HTMLButtonElement,
    *   reset: () => void,
-   *   capture: ReturnType<typeof armPasteCapture>,
+   *   paste: ReturnType<typeof pasteFromClipboard>,
    * } | null}
    */
   let pasteCaptureSession = null;
+  /** Set by Ctrl/Cmd+Shift+V; consumed by the next `paste` event. */
+  let rawPasteArmed = false;
 
   function syncDisabled() {
     rootEl.classList.toggle("tabular-input--disabled", isDisabled);
@@ -914,7 +985,15 @@ export function initTabularInput(
       return toggleEl;
     }
 
-    const input = document.createElement("input");
+    // Text cells are single-row textareas so values can hold line breaks
+    // (Shift+Enter / Alt+Enter, or a pasted multi-line Excel cell). Number
+    // cells stay `<input type="text">` so arrow keys can walk the caret
+    // through digits; type="number" hides the caret position from scripts.
+    const isNumber = column.type === "number";
+    /** @type {HTMLInputElement | HTMLTextAreaElement} */
+    const input = isNumber
+      ? document.createElement("input")
+      : document.createElement("textarea");
     input.className = "input tabular-input-cell";
     input.disabled = isDisabled;
     input.dataset.tabularInputCell = "";
@@ -922,14 +1001,16 @@ export function initTabularInput(
     input.dataset.columnId = column.id;
     input.setAttribute("aria-label", `${column.label}, row ${rowIndex + 1}`);
 
-    // Number cells stay type="text" so arrow keys can walk the caret through
-    // digits; type="number" hides the caret position from scripts.
-    input.type = "text";
-    input.value = value === null || value === undefined ? "" : String(value);
-    if (column.type === "number") {
+    if (input instanceof HTMLInputElement) {
+      input.type = "text";
       input.inputMode = "decimal";
       input.classList.add("tabular-input-cell--number");
+    } else {
+      input.rows = 1;
+      input.setAttribute("wrap", "off");
+      input.classList.add("tabular-input-cell--text");
     }
+    input.value = value === null || value === undefined ? "" : String(value);
 
     let numberDraft = input.value;
 
@@ -957,6 +1038,7 @@ export function initTabularInput(
         }
       } else {
         row.cells[column.id] = input.value;
+        autosizeTextCell(input);
       }
       emit("input");
     });
@@ -972,8 +1054,18 @@ export function initTabularInput(
     });
 
     input.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.shiftKey) return;
+      if (event.key !== "Enter" || event.isComposing) return;
+      // Shift+Enter: native line break in text cells (no-op in number cells).
+      if (event.shiftKey) return;
       event.preventDefault();
+      if (event.altKey) {
+        // Alt+Enter: Excel's in-cell line break.
+        if (input instanceof HTMLTextAreaElement && !isDisabled) {
+          input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+      }
       const nextRow = rows[rowIndex + 1];
       if (!nextRow) return;
       const next = tbodyEl.querySelector(
@@ -1363,6 +1455,11 @@ export function initTabularInput(
     });
 
     tbodyEl.append(createAddRowFooter());
+    if (!SUPPORTS_FIELD_SIZING) {
+      for (const cell of tbodyEl.querySelectorAll("textarea.tabular-input-cell")) {
+        autosizeTextCell(/** @type {HTMLTextAreaElement} */ (cell));
+      }
+    }
     scheduleBreakoutSync();
   }
 
@@ -1719,12 +1816,60 @@ export function initTabularInput(
     return true;
   }
 
+  /**
+   * Ctrl/Cmd+Shift+V inside the grid: the next paste into a cell inserts the
+   * raw clipboard text (native paste) instead of being parsed as a table.
+   * @param {KeyboardEvent} event
+   */
+  function onRawPasteShortcut(event) {
+    // Re-evaluated on every keydown so a shortcut that never produced a
+    // `paste` event cannot leak into a later Ctrl+V.
+    rawPasteArmed =
+      event.shiftKey &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      String(event.key).toLowerCase() === "v";
+  }
+
+  /**
+   * @param {EventTarget | null} target
+   * @returns {HTMLInputElement | HTMLTextAreaElement | null}
+   */
+  function pasteTargetCell(target) {
+    const cell =
+      target instanceof Element ? target.closest("[data-tabular-input-cell]") : null;
+    if (!cell || !rootEl.contains(cell)) return null;
+    if (cell instanceof HTMLTextAreaElement) return cell;
+    if (cell instanceof HTMLInputElement && cell.type === "text") return cell;
+    return null;
+  }
+
   function onPaste(event) {
     if (isDisabled) return;
+    const rawPaste = rawPasteArmed;
+    rawPasteArmed = false;
     const text = event.clipboardData?.getData("text/plain") ?? "";
-    if (!isTabularClipboardText(text)) return;
-    event.preventDefault();
+    const cell = pasteTargetCell(event.target);
+    if (rawPaste && cell) return; // native paste keeps the text verbatim
+
     const matrix = parseClipboardTable(text);
+    if (matrix.length === 1 && matrix[0].length === 1) {
+      // Single cell: insert the unquoted value (Excel quotes multi-line cells
+      // and appends a line break) at the caret; plain text pastes natively.
+      const value = matrix[0][0];
+      if (!cell || value === text) return;
+      event.preventDefault();
+      cell.setRangeText(
+        value,
+        cell.selectionStart ?? cell.value.length,
+        cell.selectionEnd ?? cell.value.length,
+        "end"
+      );
+      cell.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+
+    event.preventDefault();
     const origin = resolvePasteOrigin(event);
     applyPasteMatrix(matrix, origin);
     render();
@@ -1836,13 +1981,29 @@ export function initTabularInput(
     if (!(cell instanceof HTMLElement)) return;
 
     // Left/right move the caret until it reaches an edge, then move cells.
-    if (active instanceof HTMLInputElement && active.type === "text") {
+    // Up/down in a multi-line text cell move between its lines first.
+    if (
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLInputElement && active.type === "text")
+    ) {
       const start = active.selectionStart;
       const end = active.selectionEnd;
       if (typeof start === "number" && typeof end === "number") {
         const len = active.value.length;
         if (event.key === "ArrowLeft" && (start !== 0 || end !== 0)) return;
         if (event.key === "ArrowRight" && (start !== len || end !== len)) {
+          return;
+        }
+        if (
+          event.key === "ArrowUp" &&
+          active.value.slice(0, start).includes("\n")
+        ) {
+          return;
+        }
+        if (
+          event.key === "ArrowDown" &&
+          active.value.slice(end).includes("\n")
+        ) {
           return;
         }
       }
@@ -1883,12 +2044,16 @@ export function initTabularInput(
     event.preventDefault();
     next.focus();
     if (
-      next instanceof HTMLInputElement &&
-      next.type !== "checkbox" &&
+      (next instanceof HTMLTextAreaElement ||
+        (next instanceof HTMLInputElement && next.type !== "checkbox")) &&
       typeof next.setSelectionRange === "function"
     ) {
       // Left → start (so further Left can leave); right/up/down → end.
-      const pos = event.key === "ArrowLeft" ? 0 : next.value.length;
+      // Down into a multi-line cell starts on its first line.
+      const toStart =
+        event.key === "ArrowLeft" ||
+        (event.key === "ArrowDown" && next.value.includes("\n"));
+      const pos = toStart ? 0 : next.value.length;
       try {
         next.setSelectionRange(pos, pos);
       } catch {
@@ -1899,6 +2064,7 @@ export function initTabularInput(
 
   function onRootKeydown(event) {
     if (isDisabled) return;
+    onRawPasteShortcut(event);
     if (event.key === "Tab") {
       handleTabNavigation(event);
       return;
@@ -1964,15 +2130,9 @@ export function initTabularInput(
       return;
     }
 
-    // Start read while the click's user activation is still fresh.
-    const readPromise = readText();
-    closeTooltip();
-
-    let text = await readPromise;
-    if (text === null) {
-      text = await waitForPasteViaShortcut(opts.button, opts.reset);
-      if (text === null) return;
-    }
+    // Starts the read synchronously, while the click's user activation is fresh.
+    const text = await waitForClipboardText(opts.button, opts.reset);
+    if (text === null) return;
 
     const matrix = parseClipboardTable(text);
     const ok = replaceTableFromMatrix(matrix, {
@@ -1990,37 +2150,50 @@ export function initTabularInput(
   }
 
   /**
-   * End an armed paste-capture session (cancels the shared capture).
+   * End an armed paste session (cancels the pending read / Ctrl+V capture).
    */
   function endPasteCapture() {
     const session = pasteCaptureSession;
     if (!session) return;
     pasteCaptureSession = null;
-    session.capture.cancel();
+    session.paste.cancel();
     session.reset();
   }
 
   /**
-   * When Clipboard API read is blocked, arm a one-shot document paste listener
-   * and prompt for Ctrl+V (same data path as in-grid paste).
+   * Read the clipboard for a footer Paste button via {@link pasteFromClipboard}.
+   * Where the browser shows its own Paste menu, that menu still works and
+   * Ctrl+V is accepted too; when the read is blocked, prompt for Ctrl+V.
    * @param {HTMLButtonElement} button
    * @param {() => void} reset
    * @returns {Promise<string | null>}
    */
-  function waitForPasteViaShortcut(button, reset) {
+  function waitForClipboardText(button, reset) {
     endPasteCapture();
 
-    setButtonLabelFlash(button, "Ctrl+V");
-    button.setAttribute("aria-label", "Press Control V to paste");
-    button.dataset.tooltip = "Press Ctrl+V to paste";
-    button.dataset.tooltipTone = "error";
-    announce("Press Control V to paste");
+    const paste = pasteFromClipboard({
+      timeoutMs: 15000,
+      onShortcutHint(reason) {
+        if (pasteCaptureSession?.paste !== paste) return;
+        setButtonLabelFlash(button, "Ctrl+V");
+        if (reason === "menu") {
+          button.setAttribute("aria-label", "Choose Paste or press Control V");
+          button.dataset.tooltip = "Click Paste or press Ctrl+V";
+          delete button.dataset.tooltipTone;
+          announce("Choose Paste or press Control V");
+        } else {
+          button.setAttribute("aria-label", "Press Control V to paste");
+          button.dataset.tooltip = "Press Ctrl+V to paste";
+          button.dataset.tooltipTone = "error";
+          announce("Press Control V to paste");
+        }
+      },
+    });
+    pasteCaptureSession = { button, reset, paste };
+    closeTooltip();
 
-    const capture = armPasteCapture({ timeoutMs: 15000 });
-    pasteCaptureSession = { button, reset, capture };
-
-    return capture.promise.then((text) => {
-      if (pasteCaptureSession?.capture === capture) {
+    return paste.promise.then((text) => {
+      if (pasteCaptureSession?.paste === paste) {
         pasteCaptureSession = null;
         reset();
       }
