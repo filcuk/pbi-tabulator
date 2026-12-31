@@ -1,5 +1,4 @@
 import { initShell } from "./shell/shell.js";
-import { initPageNavPanel } from "./shell/page-nav.js";
 import { initAboutDialog } from "./components/about-dialog.js";
 import { initPopover } from "./components/popover.js";
 import { initTutorial } from "./components/tutorial.js";
@@ -7,10 +6,7 @@ import { initConverterApp } from "./converter-app.js";
 
 const TOUR_HINT_STORAGE_KEY = "pbi-tabulator-tour-hint-seen";
 
-initShell({ headingLinks: false });
-// Framework still always injects #page-nav; omit it for this app.
-initPageNavPanel("#page-nav")?.destroy();
-document.getElementById("page-nav")?.remove();
+initShell({ headingLinks: false, pageNav: false });
 const converter = initConverterApp();
 
 const aboutOpenBtn = document.getElementById("about-open-btn");

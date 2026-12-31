@@ -4,6 +4,7 @@
 
 import { setHidden } from "./utils/dom.js";
 import { createIcon } from "./utils/icons.js";
+import { copyText } from "./utils/clipboard.js";
 import {
   flashButtonLabel,
   prepareButtonLabelFlash,
@@ -162,50 +163,6 @@ function readOutputOptions(raw) {
     fullDefinition: o.fullDefinition === true,
     tableName: typeof o.tableName === "string" ? o.tableName : "",
   };
-}
-
-/**
- * Copy text to the clipboard (Clipboard API, with execCommand fallback).
- * @param {string} text
- * @returns {Promise<boolean>}
- */
-async function copyTextToClipboard(text) {
-  if (navigator.clipboard?.writeText && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to execCommand.
-    }
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.top = "0";
-  textarea.style.left = "0";
-  textarea.style.width = "1px";
-  textarea.style.height = "1px";
-  textarea.style.padding = "0";
-  textarea.style.border = "none";
-  textarea.style.outline = "none";
-  textarea.style.boxShadow = "none";
-  textarea.style.background = "transparent";
-  textarea.style.opacity = "0";
-  document.body.append(textarea);
-  textarea.focus();
-  textarea.select();
-  textarea.setSelectionRange(0, textarea.value.length);
-
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch {
-    ok = false;
-  }
-  textarea.remove();
-  return ok;
 }
 
 /**
@@ -632,7 +589,7 @@ export function initConverterApp({ root = document } = {}) {
     if (!(outputTabularCopyBtn instanceof HTMLButtonElement)) return;
     if (outputTabularCopyBtn.disabled) return;
     const text = formatClipboardTable(model.columns, model.rows);
-    const ok = await copyTextToClipboard(text);
+    const ok = await copyText(text);
     flashButtonLabel(outputTabularCopyBtn, ok, {
       reset: () => {
         setButtonLabelFlash(outputTabularCopyBtn, "Copy");

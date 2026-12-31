@@ -69,6 +69,10 @@ function bindGlobalErrorHandlers(onError) {
  * @param {number} [options.storageVersion] Override `APP_CONFIG.storageVersion`
  * @param {boolean} [options.showErrors=true] Show `.banner[data-app-error]` on uncaught errors
  * @param {(detail: object) => void} [options.onError] Called before the error banner is shown
+ * @returns {{ pageNav: import("./page-nav.js").PageNavInstance | null }}
+ *   `pageNav` is the page navigation instance (`null` when disabled or the
+ *   markup is missing) — call `pageNav.rebuild()` after adding or removing
+ *   outline headings. Label text changes on existing headings sync automatically.
  */
 export function initShell(options = {}) {
   const {
@@ -138,11 +142,12 @@ export function initShell(options = {}) {
   initThemeToggle(document.getElementById("theme-toggle"));
   initStickyChrome();
   initTooltips(document);
-  if (pageNav !== false) {
-    initPageNavPanel("#page-nav", pageNav);
-  }
+  const pageNavInstance =
+    pageNav !== false ? initPageNavPanel("#page-nav", pageNav) : null;
 
   if (showErrors && document.querySelector(".banner[data-app-error]")) {
     bindGlobalErrorHandlers(onError);
   }
+
+  return { pageNav: pageNavInstance };
 }
