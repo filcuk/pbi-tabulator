@@ -430,11 +430,17 @@ function parseNestedList(sc) {
 
   /** @type {unknown[]} */
   const items = [];
+  // DATATABLE rows write blank cells as empty slots (`{ "A", , 1 }`), so a
+  // separator with no value before it is a blank, not a no-op.
+  let expectValue = true;
+  let sawSeparator = false;
+  const emptySlot = () => ({ kind: "blank", value: null });
 
   while (true) {
     const peek = sc.peekToken();
     if (peek.type === "punct" && peek.value === close) {
       sc.next();
+      if (expectValue && sawSeparator) items.push(emptySlot());
       break;
     }
     if (peek.type === "eof") {
@@ -442,15 +448,22 @@ function parseNestedList(sc) {
     }
     if (peek.type === "punct" && peek.value === ",") {
       sc.next();
+      if (expectValue) items.push(emptySlot());
+      expectValue = true;
+      sawSeparator = true;
       continue;
     }
     if (peek.type === "punct" && (peek.value === "{" || peek.value === "(")) {
       items.push(parseNestedList(sc));
-      continue;
+    } else {
+      items.push(parseAtom(sc));
     }
-    items.push(parseAtom(sc));
+    expectValue = false;
   }
 
+  // Lists of rows / tuples never hold blank cells; drop stray empty slots
+  // (e.g. a trailing comma after the last row).
+  if (items.some(Array.isArray)) return items.filter(Array.isArray);
   return items;
 }
 

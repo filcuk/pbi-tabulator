@@ -70,9 +70,10 @@ function generateDatatable(model, opts) {
   });
   const headerArgs = opts.minimised ? [headerParts.join(", ")] : headerParts;
 
+  // DATATABLE data accepts constants only, so blanks are empty slots.
   const cellRows = model.rows.map((row) =>
     model.columns.map((col) =>
-      formatDaxLiteral(row.cells[col.id], daxFormatType(col))
+      formatDaxLiteral(row.cells[col.id], daxFormatType(col), { blank: "" })
     )
   );
   const rowParts = joinRows(cellRows, {
