@@ -32,6 +32,7 @@ import {
   getParseWarnings,
   normalizeTable,
   parse,
+  wrapFullDefinition,
 } from "./convert/index.js";
 import {
   isValidOutputType,
@@ -97,7 +98,7 @@ function isMDialect(value) {
  *   model: import("./convert/model.js").TableModel | null,
  *   inputCode: string | null,
  *   typeConfig: Array<{ id: string, outputType: string, locked: boolean }>,
- *   output: { alignCommas: boolean, minimised: boolean, commaFirst: boolean },
+ *   output: { alignCommas: boolean, minimised: boolean, commaFirst: boolean, fullDefinition: boolean, tableName: string },
  * } | null}
  */
 function readPersistedState() {
@@ -158,6 +159,8 @@ function readOutputOptions(raw) {
     alignCommas: o.alignCommas === true,
     minimised: o.minimised === true,
     commaFirst: o.commaFirst === true,
+    fullDefinition: o.fullDefinition === true,
+    tableName: typeof o.tableName === "string" ? o.tableName : "",
   };
 }
 
@@ -450,6 +453,8 @@ export function initConverterApp({ root = document } = {}) {
   let alignCommas = saved?.output.alignCommas ?? false;
   let minimised = saved?.output.minimised ?? false;
   let commaFirst = saved?.output.commaFirst ?? false;
+  let fullDefinition = saved?.output.fullDefinition ?? false;
+  let tableName = saved?.output.tableName ?? "";
   let syncing = false;
   let convertGen = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -491,7 +496,7 @@ export function initConverterApp({ root = document } = {}) {
           outputType: cfg.outputType,
           locked: Boolean(cfg.locked),
         })),
-        output: { alignCommas, minimised, commaFirst },
+        output: { alignCommas, minimised, commaFirst, fullDefinition, tableName },
       };
       localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -706,6 +711,35 @@ export function initConverterApp({ root = document } = {}) {
       schedulePersist();
     },
   });
+
+  initToggle(root.querySelector("#full-definition-toggle"), {
+    defaultChecked: fullDefinition,
+    onChange({ checked, source: changeSource }) {
+      if (changeSource === "init") return;
+      fullDefinition = checked;
+      updateTableNameVisibility();
+      void runConvert();
+      schedulePersist();
+    },
+  });
+
+  const tableNameWrap = root.querySelector("#output-table-name-wrap");
+  const tableNameInput = root.querySelector("#output-table-name");
+  if (tableNameInput instanceof HTMLInputElement) {
+    tableNameInput.value = tableName;
+    tableNameInput.addEventListener("input", () => {
+      tableName = tableNameInput.value;
+      void runConvert();
+      schedulePersist();
+    });
+  }
+
+  /** Table name only applies to DAX (M query names live outside the code). */
+  function updateTableNameVisibility() {
+    if (tableNameWrap instanceof HTMLElement) {
+      setHidden(tableNameWrap, !(fullDefinition && target === "dax"));
+    }
+  }
 
   /** @returns {{ alignCommas: boolean, minimised: boolean, commaFirst: boolean }} */
   function generateOptions() {
@@ -1058,6 +1092,7 @@ export function initConverterApp({ root = document } = {}) {
     if (inputLang) inputCode?.setLanguage(inputLang);
     const outputLang = prismLanguage(target);
     if (outputLang) outputCode?.setLanguage(outputLang);
+    updateTableNameVisibility();
   }
 
   /**
@@ -1201,7 +1236,12 @@ export function initConverterApp({ root = document } = {}) {
             : model;
         const code = await generate(target, dialect, typed, generateOptions());
         if (gen !== convertGen) return;
-        outputCode?.setSource(String(await code));
+        const text = String(await code);
+        outputCode?.setSource(
+          fullDefinition
+            ? wrapFullDefinition(target, text, { name: tableName })
+            : text
+        );
       }
       syncing = false;
       clearError();

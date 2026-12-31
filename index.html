@@ -281,6 +281,47 @@
                   </button>
                   <input type="hidden" class="toggle-value" value="false" />
                 </div>
+                <div
+                  class="toggle toggle--slim"
+                  id="full-definition-toggle"
+                  data-toggle-default="false"
+                >
+                  <button
+                    type="button"
+                    class="toggle-btn"
+                    role="switch"
+                    aria-checked="false"
+                    data-tooltip="Paste-ready output: named DAX table, or M wrapped in let … in"
+                    data-tooltip-position="top"
+                  >
+                    <span class="toggle-track" aria-hidden="true">
+                      <span class="toggle-thumb">
+                        <span
+                          data-icon="check"
+                          data-icon-class="toggle-thumb-icon toggle-thumb-icon--on"
+                          aria-hidden="true"
+                        ></span>
+                      </span>
+                    </span>
+                    <span class="toggle-label">Full definition</span>
+                  </button>
+                  <input type="hidden" class="toggle-value" value="false" />
+                </div>
+                <label
+                  class="converter-output-name hidden"
+                  id="output-table-name-wrap"
+                  hidden
+                >
+                  <span class="converter-output-name-label">Table name</span>
+                  <input
+                    type="text"
+                    class="input"
+                    id="output-table-name"
+                    placeholder="Table"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </label>
               </div>
               <div
                 class="code-block code-block--full"
