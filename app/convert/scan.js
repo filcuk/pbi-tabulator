@@ -277,13 +277,15 @@ export function quoteString(value) {
  * Format a cell for DAX literals.
  * @param {string | number | boolean | null} value
  * @param {"text" | "number" | "logical"} type
+ * @param {{ blank?: string }} [opts] `blank` replaces `BLANK()` where functions
+ *   are not allowed (DATATABLE rows take an empty slot instead).
  */
-export function formatDaxLiteral(value, type) {
+export function formatDaxLiteral(value, type, { blank = "BLANK()" } = {}) {
   if (type === "logical") return value ? "TRUE" : "FALSE";
   if (type === "number") {
-    if (value === null || value === undefined || value === "") return "BLANK()";
+    if (value === null || value === undefined || value === "") return blank;
     const n = Number(value);
-    return Number.isFinite(n) ? String(n) : "BLANK()";
+    return Number.isFinite(n) ? String(n) : blank;
   }
   if (value === null || value === undefined) return '""';
   return quoteString(String(value));

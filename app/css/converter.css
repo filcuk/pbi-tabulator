@@ -115,10 +115,6 @@
   background: var(--surface);
 }
 
-.converter-config-cell:has(.dropdown-trigger[aria-expanded="true"]) {
-  z-index: 2;
-}
-
 .converter-config-cell-head {
   display: flex;
   align-items: baseline;

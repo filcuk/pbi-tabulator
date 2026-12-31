@@ -97,6 +97,7 @@ function isMDialect(value) {
  *   model: import("./convert/model.js").TableModel | null,
  *   inputCode: string | null,
  *   typeConfig: Array<{ id: string, outputType: string, locked: boolean }>,
+ *   output: { alignCommas: boolean, minimised: boolean, commaFirst: boolean },
  * } | null}
  */
 function readPersistedState() {
@@ -140,10 +141,24 @@ function readPersistedState() {
               locked: Boolean(entry.locked),
             }))
         : [],
+      output: readOutputOptions(data.output),
     };
   } catch {
     return null;
   }
+}
+
+/**
+ * Output code-block toolbar toggles; missing or invalid values fall back to off.
+ * @param {unknown} raw
+ */
+function readOutputOptions(raw) {
+  const o = raw && typeof raw === "object" ? /** @type {Record<string, unknown>} */ (raw) : {};
+  return {
+    alignCommas: o.alignCommas === true,
+    minimised: o.minimised === true,
+    commaFirst: o.commaFirst === true,
+  };
 }
 
 /**
@@ -432,9 +447,9 @@ export function initConverterApp({ root = document } = {}) {
   let target = saved?.target ?? "dax";
   let daxDialect = saved?.daxDialect ?? "datatable";
   let mDialect = saved?.mDialect ?? "table";
-  let alignCommas = false;
-  let minimised = false;
-  let commaFirst = false;
+  let alignCommas = saved?.output.alignCommas ?? false;
+  let minimised = saved?.output.minimised ?? false;
+  let commaFirst = saved?.output.commaFirst ?? false;
   let syncing = false;
   let convertGen = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -476,6 +491,7 @@ export function initConverterApp({ root = document } = {}) {
           outputType: cfg.outputType,
           locked: Boolean(cfg.locked),
         })),
+        output: { alignCommas, minimised, commaFirst },
       };
       localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -662,29 +678,32 @@ export function initConverterApp({ root = document } = {}) {
   });
 
   initToggle(root.querySelector("#align-commas-toggle"), {
-    defaultChecked: false,
+    defaultChecked: alignCommas,
     onChange({ checked, source: changeSource }) {
       if (changeSource === "init") return;
       alignCommas = checked;
       void runConvert();
+      schedulePersist();
     },
   });
 
   initToggle(root.querySelector("#minimised-output-toggle"), {
-    defaultChecked: false,
+    defaultChecked: minimised,
     onChange({ checked, source: changeSource }) {
       if (changeSource === "init") return;
       minimised = checked;
       void runConvert();
+      schedulePersist();
     },
   });
 
   initToggle(root.querySelector("#comma-first-toggle"), {
-    defaultChecked: false,
+    defaultChecked: commaFirst,
     onChange({ checked, source: changeSource }) {
       if (changeSource === "init") return;
       commaFirst = checked;
       void runConvert();
+      schedulePersist();
     },
   });
 

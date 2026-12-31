@@ -18,6 +18,8 @@ Canonical table shape: `{ columns: [{ id, label, type, outputType? }], rows: [{ 
 DAX dialects: `datatable`, `constructor`, `union-row`. 
 M dialects: `table`, `from-records`, `binary-from-text`.
 
+Base64 / deflate helpers in `app/convert/binary.js` are duplicated in [`pbi-embedder`](https://github.com/filcuk/pbi-embedder) (`app/tools/convert.js`). Follow [`.claude/rules/shared-binary-codec.md`](.claude/rules/shared-binary-codec.md) when changing them.
+
 ## Confirm before complexity
 
 Ask the user before adding:

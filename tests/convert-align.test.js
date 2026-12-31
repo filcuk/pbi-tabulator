@@ -85,9 +85,28 @@ test("generateDax DATATABLE commaFirst puts commas on new lines", () => {
   });
 
   const code = generateDax(table, "datatable", { commaFirst: true });
-  assert.match(code, / {6}"Name", STRING\n {4}, "N", INTEGER,/);
+  assert.match(code, / {6}"Name", STRING\n {4}, "N", INTEGER\n {4}, \{\n/);
   assert.match(code, / {10}\{\s*"Alice", 30\s*\}\n {8}, \{\s*"Bo", 5\s*\}/);
   assert.doesNotMatch(code, /\{\s*"Alice", 30\s*\},/);
+  assert.doesNotMatch(code, /INTEGER,/);
+});
+
+test("generateDax constructor commaFirst leads select columns with commas", () => {
+  const table = normalizeTable({
+    columns: [
+      { id: "name", label: "Name", type: "text", outputType: "STRING" },
+      { id: "n", label: "N", type: "number", outputType: "INTEGER" },
+    ],
+    rows: [
+      { cells: { name: "Alice", n: 30 } },
+      { cells: { name: "Bo", n: 5 } },
+    ],
+  });
+
+  const code = generateDax(table, "constructor", { commaFirst: true });
+  assert.match(code, /^SELECTCOLUMNS\(\n {4}\{\n/);
+  assert.match(code, /\n {4}\}\n {4}, "Name", \[Value1\]\n {4}, "N", \[Value2\]\n\)$/);
+  assert.doesNotMatch(code, /\},/);
 });
 
 test("generateDax DATATABLE minimised puts columns on one line", () => {

@@ -128,3 +128,52 @@ test("parseDax warns on UNION ROW name and type mismatches", () => {
   const types = parseDax(`UNION(ROW("A", 1), ROW("A", "x"))`);
   assert.ok(getParseWarnings(types).includes(WARN_COLUMN_TYPES));
 });
+
+test("DATATABLE writes blank numbers as empty slots, not BLANK()", () => {
+  const table = normalizeTable({
+    columns: [
+      { id: "n", label: "N", type: "number", outputType: "INTEGER" },
+      { id: "name", label: "Name", type: "text", outputType: "STRING" },
+      { id: "m", label: "M", type: "number", outputType: "DOUBLE" },
+    ],
+    rows: [
+      { cells: { n: null, name: "A", m: 1.5 } },
+      { cells: { n: 2, name: "B", m: null } },
+    ],
+  });
+
+  const code = generateDax(table, "datatable");
+  assert.doesNotMatch(code, /BLANK\(\)/);
+  assert.match(code, /\{ , "A", 1\.5 \}/);
+  assert.match(code, /\{ 2, "B", {2}\}/);
+
+  const parsed = parseDax(code);
+  assert.deepEqual(
+    parsed.rows.map((r) => parsed.columns.map((c) => r.cells[c.id])),
+    [
+      [null, "A", 1.5],
+      [2, "B", null],
+    ]
+  );
+});
+
+test("DATATABLE parses empty slots in the middle of a row", () => {
+  const parsed = parseDax(`DATATABLE(
+    "A", INTEGER, "B", STRING, "C", INTEGER,
+    { { 1, , 3 } }
+)`);
+  const row = parsed.rows[0];
+  assert.deepEqual(
+    parsed.columns.map((c) => row.cells[c.id]),
+    [1, "", 3]
+  );
+});
+
+test("constructor and ROW dialects keep BLANK() for blank numbers", () => {
+  const table = normalizeTable({
+    columns: [{ id: "n", label: "N", type: "number", outputType: "INTEGER" }],
+    rows: [{ cells: { n: null } }, { cells: { n: 1 } }],
+  });
+  assert.match(generateDax(table, "constructor"), /BLANK\(\)/);
+  assert.match(generateDax(table, "union-row"), /BLANK\(\)/);
+});
