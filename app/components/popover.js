@@ -190,8 +190,8 @@ export function computePopoverPlacement(options) {
   const ax = rect.left + rect.width / 2;
   const ay = rect.top + rect.height / 2;
 
-  let top = 0;
-  let left = 0;
+  let top;
+  let left;
 
   switch (side) {
     case "bottom":
@@ -217,7 +217,7 @@ export function computePopoverPlacement(options) {
   top = Math.max(padding, Math.min(top, maxTop));
 
   const notchInset = Math.max(notchSize, DEFAULT_NOTCH);
-  let notchOffset = 0;
+  let notchOffset;
   if (side === "top" || side === "bottom") {
     notchOffset = ax - left;
     notchOffset = Math.max(

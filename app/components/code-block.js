@@ -29,6 +29,20 @@
  * Edit mode uses a transparent textarea over a highlighted `<pre>`.
  * Maximize requires `data-expandable-surface` + `initExpandableSurfaces()`;
  * toolbar Maximize uses `data-expandable-surface-open`.
+ *
+ * Vendor: Prism UMD (`window.Prism`) under `app/vendor/prism/` — load
+ * `prism.min.js`, then language components, then `prism-line-numbers.min.js`
+ * (all `defer`, placed before the page's module script). Without Prism,
+ * blocks render as plain text.
+ *
+ * Refresh vendor (maintainer):
+ *   1. `https://cdn.jsdelivr.net/npm/prismjs@<version>/prism.min.js`
+ *        → `app/vendor/prism/prism.min.js`
+ *   2. `npm pack prismjs@<version>` — copy
+ *      `package/components/prism-<lang>.min.js` and
+ *      `package/plugins/line-numbers/prism-line-numbers.min.js`
+ *        → `app/vendor/prism/`
+ *   3. Bump `PRISM_VERSION` below.
  */
 
 import { setHidden } from "../utils/dom.js";
@@ -41,6 +55,9 @@ import {
 } from "../utils/button-label.js";
 import { createIcon } from "../utils/icons.js";
 import { flashTooltip } from "./tooltip.js";
+
+/** @type {const} */
+export const PRISM_VERSION = "1.30.0";
 
 const LANGUAGE_RE = /language-([\w-]+)/;
 const CODE_MODES = ["view", "select", "edit"];
@@ -385,7 +402,7 @@ export function initCodeBlock(container, options = {}) {
   /** @type {HTMLElement | null} */
   let editorStackEl = null;
   /** @type {ResizeObserver | null} */
-  let editorViewportObserver = null;
+  let editorViewportObserver;
   /** @type {HTMLElement | null} */
   let toolbarEl = null;
   /** @type {HTMLButtonElement | null} */
@@ -777,8 +794,8 @@ export function initCodeBlock(container, options = {}) {
   function syncSelectedLinesFromTextSelection() {
     if (mode === "view") return;
     const text = currentSource();
-    let start = null;
-    let end = null;
+    let start;
+    let end;
 
     if (mode === "edit" && editorEl) {
       if (document.activeElement !== editorEl) {
@@ -929,7 +946,7 @@ export function initCodeBlock(container, options = {}) {
         `[data-code-toolbar-action="${action}"]`
       );
       if (!(btn instanceof HTMLButtonElement)) continue;
-      let enabled = true;
+      let enabled;
       if (action === "paste") enabled = editable;
       else if (action === "clear") enabled = editable && hasContent;
       else enabled = hasContent;

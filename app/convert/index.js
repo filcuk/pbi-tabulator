@@ -21,6 +21,12 @@ export {
 export { getParseWarnings } from "./parse-warnings.js";
 
 export {
+  DEFAULT_TABLE_NAME,
+  normalizeTableName,
+  wrapFullDefinition,
+} from "./full-output.js";
+
+export {
   DAX_OUTPUT_TYPES,
   M_OUTPUT_TYPES,
   outputTypeOptions,

@@ -177,7 +177,7 @@ export function initSegmentedControl(
     const current = getItemIndex(items, document.activeElement);
     if (current === -1) return;
 
-    let next = current;
+    let next;
 
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       next = (current + 1) % items.length;

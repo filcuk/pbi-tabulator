@@ -174,19 +174,16 @@ async function generateBinaryFromText(model, opts) {
     multiline: !opts.minimised,
     alignCommas: opts.alignCommas && !opts.minimised,
     commaFirst: opts.commaFirst && !opts.minimised,
-    blockIndent: "        ",
   });
 
-  return `let
-    Source = Table.FromRows(
-        Json.Document(
-            Binary.Decompress(
-                Binary.FromText(${quoteString(b64)}, BinaryEncoding.Base64),
-                Compression.Deflate
-            )
-        ),
-        ${typeClause}
-    )
-in
-    Source`;
+  // Bare expression like the other dialects; Full definition adds `let … in`.
+  return `Table.FromRows(
+    Json.Document(
+        Binary.Decompress(
+            Binary.FromText(${quoteString(b64)}, BinaryEncoding.Base64),
+            Compression.Deflate
+        )
+    ),
+    ${typeClause}
+)`;
 }

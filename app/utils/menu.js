@@ -232,7 +232,6 @@ export function buildListGridSlots(listEl, itemSelector, cols) {
     if (isFullSpanGridRow(li)) {
       if (col > 0) {
         row += 1;
-        col = 0;
       }
       row += 1;
       col = 0;
@@ -929,7 +928,7 @@ export function initPopupMenu({
     if (!items.length) return;
 
     const currentIndex = items.indexOf(document.activeElement);
-    let nextIndex = currentIndex;
+    let nextIndex;
 
     const gridMode = menuEl.classList.contains("dropdown-menu--grid");
     const gridCols = gridMode ? getDropdownGridColumns(menuEl) : 0;

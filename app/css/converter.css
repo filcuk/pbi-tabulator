@@ -13,6 +13,11 @@
   align-items: flex-end;
 }
 
+/* Sit tight between Source and Target rather than at full toolbar gap. */
+.converter-swap {
+  margin-inline: -0.75rem;
+}
+
 #load-example-btn {
   margin-inline-start: auto;
 }
@@ -71,6 +76,21 @@
 }
 
 .converter-output-code-extras .toggle-label {
+  font-size: 0.8125rem;
+}
+
+.converter-output-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
+.converter-output-name .input {
+  width: 9rem;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
   font-size: 0.8125rem;
 }
 
