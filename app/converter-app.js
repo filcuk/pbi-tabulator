@@ -657,6 +657,10 @@ export function initConverterApp({ root = document } = {}) {
     },
   });
 
+  root.querySelector("#swap-langs-btn")?.addEventListener("click", () => {
+    void swapSourceTarget();
+  });
+
   const daxDialectControl = initSegmentedControl(
     root.querySelector("#dax-dialect-control"),
     {
@@ -1167,6 +1171,22 @@ export function initConverterApp({ root = document } = {}) {
   /**
    * @param {string} next
    */
+  /**
+   * Swap source and target. The current input becomes the model, so e.g.
+   * DAX → Tabular followed by swap opens that table for editing.
+   */
+  async function swapSourceTarget() {
+    const nextSource = target;
+    const nextTarget = source;
+    // Set target first so onSourceChange sees no collision and keeps it.
+    target = nextTarget;
+    syncing = true;
+    sourceControl?.selectValue(nextSource, { emit: false });
+    targetControl?.selectValue(nextTarget, { emit: false });
+    syncing = false;
+    await onSourceChange(nextSource);
+  }
+
   async function onTargetChange(next) {
     if (next === target) return;
 

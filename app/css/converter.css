@@ -13,6 +13,11 @@
   align-items: flex-end;
 }
 
+/* Sit tight between Source and Target rather than at full toolbar gap. */
+.converter-swap {
+  margin-inline: -0.75rem;
+}
+
 #load-example-btn {
   margin-inline-start: auto;
 }
