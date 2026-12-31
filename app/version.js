@@ -6,7 +6,7 @@
  */
 
 /** @type {`${number}.${number}.${number}`} */
-export const FRAMEWORK_VERSION = "0.14.0";
+export const FRAMEWORK_VERSION = "0.15.1";
 
 /** @type {`${number}.${number}.${number}`} */
 export const APP_VERSION = "1.4.0";

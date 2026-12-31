@@ -53,7 +53,7 @@ export async function copyText(text) {
   textarea.select();
   textarea.setSelectionRange(0, textarea.value.length);
 
-  let ok = false;
+  let ok;
   try {
     ok = document.execCommand("copy");
   } catch {

@@ -336,8 +336,8 @@ function placeTip(el, target, position, offset = DEFAULT_OFFSET) {
 
   const rect = target.getBoundingClientRect();
   const tipRect = el.getBoundingClientRect();
-  let top = 0;
-  let left = 0;
+  let top;
+  let left;
 
   switch (position) {
     case "bottom":
