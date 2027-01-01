@@ -1,4 +1,4 @@
-# <img src="app/res/app-light.svg" alt="" width="40" height="40">  Power BI Tabulator
+# <img src="app/res/app.svg" alt="" width="40" height="40">  Power BI Tabulator
 
 Convert between an editable table, DAX dynamic tables, and Power Query M.
 
