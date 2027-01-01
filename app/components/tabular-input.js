@@ -471,29 +471,75 @@ function resolveDisabled(rootEl, disabledOption) {
   return parseBooleanAttr(rootEl?.dataset.tabularInputDisabled) ?? false;
 }
 
-function createIdFactory() {
+/**
+ * Generate ids that never match one already in the grid. `reserve` records the
+ * ids callers supply in `columns` / `rows`.
+ * @typedef {((prefix: string) => string) & { reserve: (items: unknown) => void }} IdFactory
+ * @returns {IdFactory}
+ */
+export function createIdFactory() {
   let seq = 0;
-  return (prefix) => {
-    seq += 1;
-    return `${prefix}-${seq}`;
+  /** @type {Set<string>} */
+  const used = new Set();
+  const nextId = (prefix) => {
+    let id;
+    do {
+      seq += 1;
+      id = `${prefix}-${seq}`;
+    } while (used.has(id));
+    used.add(id);
+    return id;
   };
+  const reserve = (items) => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      const id = suppliedId(item);
+      if (id) used.add(id);
+    }
+  };
+  return Object.assign(nextId, { reserve });
+}
+
+/**
+ * @param {unknown} item
+ * @returns {string} Trimmed id, or "" when none was supplied
+ */
+function suppliedId(item) {
+  const id = item && typeof item === "object" ? item.id : null;
+  return typeof id === "string" ? id.trim() : "";
+}
+
+/**
+ * Supplied ids, with missing and repeated ones replaced by new ids.
+ * @param {unknown[]} items
+ * @param {IdFactory} nextId
+ * @param {string} prefix
+ * @returns {string[]}
+ */
+function uniqueIds(items, nextId, prefix) {
+  nextId.reserve(items);
+  const seen = new Set();
+  return items.map((item) => {
+    const supplied = suppliedId(item);
+    const id = supplied && !seen.has(supplied) ? supplied : nextId(prefix);
+    seen.add(id);
+    return id;
+  });
 }
 
 /**
  * @param {unknown} columns
- * @param {(prefix: string) => string} nextId
+ * @param {IdFactory} nextId
  * @returns {Column[]}
  */
-function normalizeColumns(columns, nextId) {
+export function normalizeColumns(columns, nextId) {
   if (!Array.isArray(columns) || columns.length === 0) {
     return [{ id: nextId("col"), label: "Column 1", type: "auto" }];
   }
+  const ids = uniqueIds(columns, nextId, "col");
   return columns.map((col, index) => {
     const raw = col && typeof col === "object" ? col : {};
-    const id =
-      typeof raw.id === "string" && raw.id.trim()
-        ? raw.id.trim()
-        : nextId("col");
+    const id = ids[index];
     const label =
       typeof raw.label === "string" && raw.label.trim()
         ? raw.label.trim()
@@ -505,10 +551,10 @@ function normalizeColumns(columns, nextId) {
 /**
  * @param {unknown} rows
  * @param {Column[]} columns
- * @param {(prefix: string) => string} nextId
+ * @param {IdFactory} nextId
  * @returns {Row[]}
  */
-function normalizeRows(rows, columns, nextId) {
+export function normalizeRows(rows, columns, nextId) {
   if (!Array.isArray(rows) || rows.length === 0) {
     return [
       {
@@ -519,12 +565,10 @@ function normalizeRows(rows, columns, nextId) {
       },
     ];
   }
-  return rows.map((row) => {
+  const ids = uniqueIds(rows, nextId, "row");
+  return rows.map((row, index) => {
     const raw = row && typeof row === "object" ? row : {};
-    const id =
-      typeof raw.id === "string" && raw.id.trim()
-        ? raw.id.trim()
-        : nextId("row");
+    const id = ids[index];
     const cells = {};
     const source =
       raw.cells && typeof raw.cells === "object" && !Array.isArray(raw.cells)
