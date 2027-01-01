@@ -149,6 +149,17 @@ export function mapColumnTypeToM(type) {
 }
 
 /**
+ * Concrete column type for the model. Tabular input `"auto"` columns report
+ * their detected type in `resolvedType`; an unresolved auto column is text.
+ * @param {{ type?: unknown, resolvedType?: unknown } | null | undefined} col
+ * @returns {ColumnType}
+ */
+function concreteColumnType(col) {
+  const type = parseColumnType(col?.resolvedType ?? col?.type);
+  return type === "auto" ? "text" : type;
+}
+
+/**
  * @param {Partial<TableModel> | null | undefined} data
  * @returns {TableModel}
  */
@@ -171,7 +182,7 @@ export function normalizeTable(data) {
     return {
       id,
       label,
-      type: parseColumnType(col?.type),
+      type: concreteColumnType(col),
       ...(outputType ? { outputType } : {}),
     };
   });
