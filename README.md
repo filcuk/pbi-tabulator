@@ -1,6 +1,8 @@
-# Power BI Tabulator
+# <img src="app/res/app-light.svg" alt="" width="40" height="40">  Power BI Tabulator
 
-Convert between an editable table, DAX dynamic tables, and Power Query M — a static microapp on the [microapp-template](https://github.com/filcuk/microapp-template) design system.
+Convert between an editable table, DAX dynamic tables, and Power Query M.
+
+![Screenshot of an example](/res/screenshot1.webp)
 
 ## Features
 
@@ -9,17 +11,6 @@ Convert between an editable table, DAX dynamic tables, and Power Query M — a s
 - **DAX dialects** — `DATATABLE()`, table constructor via `SELECTCOLUMNS` + `{}`, and `UNION` / `ROW`
 - **M dialects** — `#table`, `Table.FromRecords`, and Enter Data–style `Binary.FromText` + `Binary.Decompress`
 
-## Quick start
-
-```bash
-npm ci
-npm run lint
-npm test
-npx serve .
-```
-
-Then open `http://localhost:3000`. CI (`.github/workflows/ci.yml`) runs lint and tests on push and pull requests.
-
 ## Documentation
 
 | Guide | Contents |
@@ -27,13 +18,6 @@ Then open `http://localhost:3000`. CI (`.github/workflows/ci.yml`) runs lint and
 | **[USAGE.md](USAGE.md)** | Template layout, GitHub Pages, and component catalogue |
 | **[AGENTS.md](AGENTS.md)** | Rules for AI assistants working in this repo |
 | **[DISCLAIMER.md](DISCLAIMER.md)** | LLM assistance notice |
-
-## Stack
-
-- Plain HTML, CSS custom properties, and ES modules
-- Light / dark / system theme with flash-free `theme-init.js`
-- Shared page chrome (footer, theme toggle, page nav) via `initShell()`
-- Deployed with GitHub Actions to GitHub Pages
 
 ## License
 
